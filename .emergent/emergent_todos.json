@@ -1,0 +1,30 @@
+[
+  {
+    "content": "Backup existing .env files",
+    "status": "completed"
+  },
+  {
+    "content": "Copy backend code from repo to /app/backend",
+    "status": "completed"
+  },
+  {
+    "content": "Copy frontend code from repo to /app/frontend",
+    "status": "completed"
+  },
+  {
+    "content": "Install backend Python dependencies",
+    "status": "completed"
+  },
+  {
+    "content": "Install frontend Node dependencies via yarn",
+    "status": "completed"
+  },
+  {
+    "content": "Restore env files; restart supervisor services",
+    "status": "completed"
+  },
+  {
+    "content": "Verify backend & frontend are running, app loads",
+    "status": "completed"
+  }
+]
