@@ -1,30 +1,26 @@
 [
   {
-    "content": "Backup existing .env files",
+    "content": "Backend: make category optional, add admin auto-approve endpoints, mount routers",
     "status": "completed"
   },
   {
-    "content": "Copy backend code from repo to /app/backend",
+    "content": "Frontend public: remove category filter, redesign filter bar with budget chips + All",
     "status": "completed"
   },
   {
-    "content": "Copy frontend code from repo to /app/frontend",
+    "content": "Frontend public: update FrameComponent21 to drop category prop & show up to 30 cards",
     "status": "completed"
   },
   {
-    "content": "Install backend Python dependencies",
+    "content": "Frontend admin: create WishlistDealsAdminPage (RU only) — VIN search, add, list, delete",
     "status": "completed"
   },
   {
-    "content": "Install frontend Node dependencies via yarn",
+    "content": "Frontend admin: wire route in App.js and add sidebar item in Layout.js",
     "status": "completed"
   },
   {
-    "content": "Restore env files; restart supervisor services",
-    "status": "completed"
-  },
-  {
-    "content": "Verify backend & frontend are running, app loads",
+    "content": "Test end-to-end: public page renders, admin can add VIN, public reflects",
     "status": "completed"
   }
 ]

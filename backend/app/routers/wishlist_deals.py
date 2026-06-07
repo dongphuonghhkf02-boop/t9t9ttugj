@@ -78,6 +78,16 @@ VALID_CATEGORIES = {"motorbike", "sedan", "suv", "pickup", "van"}
 VALID_BUDGETS = {"10-15K", "15-25K", "30-50K"}
 VALID_STATUSES = {"pending", "approved", "rejected"}
 
+# Admin-managed weekly picks: category is no longer surfaced on the public
+# site (the homepage block lets the user filter by BUDGET only), so we make
+# `category` optional everywhere. Cards added via the admin UI default to
+# this neutral value to keep the legacy unique compound index happy.
+DEFAULT_CATEGORY = "sedan"
+
+
+def _is_admin_like(user: dict) -> bool:
+    return (user.get("role") or "").lower() in {"admin", "owner", "master_admin", "team_lead"}
+
 
 def _db():
     from app.core.db_runtime import get_db
@@ -320,7 +330,7 @@ async def manager_create(
     """
     db = _db()
     vin = (payload.get("vin") or "").upper().strip()
-    category = (payload.get("category") or "").strip()
+    category = (payload.get("category") or "").strip() or DEFAULT_CATEGORY
     budget = (payload.get("budget") or "").strip()
     week_start = _resolve_week(payload.get("week"))
     note = (payload.get("note") or "").strip() or None
@@ -339,19 +349,23 @@ async def manager_create(
         snapshot["title"] = f"VIN {vin}"
 
     now = datetime.now(timezone.utc)
+    # Admin / team-lead / owner / master_admin → auto-approve so the card
+    # shows on the public homepage block immediately. Regular managers
+    # still go through the pending queue.
+    auto_approve = _is_admin_like(user)
     doc = {
         "id": str(uuid.uuid4()),
         "vin": vin,
         "category": category,
         "budget": budget,
         "week_start": week_start,
-        "status": "pending",
+        "status": "approved" if auto_approve else "pending",
         "created_by": user.get("id") or user.get("_id") or user.get("user_id"),
         "created_by_name": user.get("name") or user.get("email") or "manager",
         "created_at": now,
-        "approved_by": None,
-        "approved_by_name": None,
-        "approved_at": None,
+        "approved_by": (user.get("id") or user.get("_id") or user.get("user_id")) if auto_approve else None,
+        "approved_by_name": (user.get("name") or user.get("email") or "admin") if auto_approve else None,
+        "approved_at": now if auto_approve else None,
         "reject_reason": None,
         "note": note,
         "snapshot": snapshot,
@@ -515,3 +529,129 @@ async def tl_reject_one(
     if not n:
         raise HTTPException(status_code=404, detail="Item not found")
     return {"rejected": n, "id": item_id}
+
+
+# ─────────────────────────────────────────────────────────── ADMIN
+# Dedicated `/api/admin/wishlist-deals` namespace — used by the new
+# admin UI ("Подборка недели"). Auto-approves new cards so they appear
+# on the public homepage immediately. Russian-only UI on the frontend.
+
+admin_router = APIRouter(
+    prefix="/api/admin/wishlist-deals",
+    tags=["admin-wishlist-deals"],
+    dependencies=[Depends(require_admin)],
+)
+
+
+@admin_router.get("/vin-search")
+async def admin_vin_search(
+    q: str = Query("", description="VIN prefix or free-text (year/make/model)"),
+    limit: int = Query(10, ge=1, le=25),
+):
+    """Same VIN autocomplete as manager_vin_search, exposed under /api/admin."""
+    return await manager_vin_search(q=q, limit=limit)
+
+
+@admin_router.get("")
+async def admin_list(
+    user: dict = Depends(require_admin),
+    week: Optional[str] = Query("current"),
+    status: Optional[str] = Query(None),
+    budget: Optional[str] = Query(None),
+    limit: int = Query(200, ge=1, le=500),
+):
+    """List all wishlist items for the requested week (defaults to current).
+    Used by the admin "Подборка недели" page to show the current curation."""
+    db = _db()
+    q: Dict[str, Any] = {}
+    if week:
+        q["week_start"] = _resolve_week(week)
+    if status and status in VALID_STATUSES:
+        q["status"] = status
+    if budget and budget in VALID_BUDGETS:
+        q["budget"] = budget
+    try:
+        cursor = db.wishlist_deals.find(q).sort("created_at", -1).limit(limit)
+        items = [_strip(d) async for d in cursor]
+        # Counts per budget tier for the current week (status=approved) so
+        # the admin UI can show "10–15K: 7 / 15–25K: 6 / 30–50K: 5".
+        week_q = {"week_start": q.get("week_start", _resolve_week("current")), "status": "approved"}
+        by_budget: Dict[str, int] = {b: 0 for b in VALID_BUDGETS}
+        try:
+            pipeline = [
+                {"$match": week_q},
+                {"$group": {"_id": "$budget", "n": {"$sum": 1}}},
+            ]
+            async for row in db.wishlist_deals.aggregate(pipeline):
+                key = row.get("_id")
+                if key in by_budget:
+                    by_budget[key] = int(row.get("n") or 0)
+        except Exception:
+            pass
+        return {
+            "data": items,
+            "week_start": q.get("week_start", _resolve_week("current")),
+            "counts": by_budget,
+            "total": len(items),
+        }
+    except Exception as e:
+        logger.warning(f"[wishlist_deals/admin_list] {e}")
+        return {"data": [], "week_start": _resolve_week("current"), "counts": {}, "total": 0}
+
+
+@admin_router.post("")
+async def admin_create(
+    payload: Dict[str, Any] = Body(...),
+    user: dict = Depends(require_admin),
+):
+    """Add a VIN to the weekly curation. Auto-approves so it shows on the
+    public homepage immediately. Category is optional (defaults to 'sedan')."""
+    return await manager_create(payload=payload, user=user)
+
+
+@admin_router.delete("/{item_id}")
+async def admin_delete(
+    item_id: str,
+    user: dict = Depends(require_admin),
+):
+    """Remove an item from the weekly curation."""
+    db = _db()
+    res = await db.wishlist_deals.delete_one({"id": item_id})
+    if not res.deleted_count:
+        raise HTTPException(status_code=404, detail="Item not found")
+    return {"deleted": True, "id": item_id}
+
+
+@admin_router.patch("/{item_id}")
+async def admin_update(
+    item_id: str,
+    payload: Dict[str, Any] = Body(...),
+    user: dict = Depends(require_admin),
+):
+    """Update budget / note / status on an existing curation card."""
+    db = _db()
+    update: Dict[str, Any] = {}
+    if "budget" in payload:
+        b = (payload.get("budget") or "").strip()
+        if b and b not in VALID_BUDGETS:
+            raise HTTPException(status_code=400, detail=f"budget must be one of {sorted(VALID_BUDGETS)}")
+        update["budget"] = b
+    if "note" in payload:
+        update["note"] = (payload.get("note") or "").strip() or None
+    if "status" in payload:
+        st = (payload.get("status") or "").strip()
+        if st and st not in VALID_STATUSES:
+            raise HTTPException(status_code=400, detail=f"status must be one of {sorted(VALID_STATUSES)}")
+        update["status"] = st
+        if st == "approved":
+            now = datetime.now(timezone.utc)
+            update["approved_at"] = now
+            update["approved_by"] = user.get("id") or user.get("_id") or user.get("user_id")
+            update["approved_by_name"] = user.get("name") or user.get("email") or "admin"
+    if not update:
+        raise HTTPException(status_code=400, detail="Nothing to update")
+    res = await db.wishlist_deals.update_one({"id": item_id}, {"$set": update})
+    if not res.matched_count:
+        raise HTTPException(status_code=404, detail="Item not found")
+    doc = await db.wishlist_deals.find_one({"id": item_id})
+    return _strip(doc or {})

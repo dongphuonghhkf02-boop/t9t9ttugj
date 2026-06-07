@@ -41,16 +41,14 @@ const Homepage1 = ()=> {
   const { lang } = useLang();
   const t = lang === "ru" ? T.ru : T.en;
   // Shared filter state between FrameComponent20 (filter bar) and
-  // FrameComponent21 (curated wishlist cards). Default to "sedan" +
-  // "10-15K" so the first paint matches the visual default.
-  const [dealsCategory, setDealsCategory] = useState("sedan");
-  const [dealsBudget, setDealsBudget] = useState("10-15K");
+  // FrameComponent21 (curated wishlist cards). Default to null (= ALL)
+  // so the first paint shows every curated card for the week.
+  const [dealsBudget, setDealsBudget] = useState(null);
   // Live count of curated picks rendered in the grid — mirrors into
   // the "PROPOSALS - n" counter on the filter row.
   const [dealsCount, setDealsCount] = useState(null);
-  const handleDealsFilterChange = useCallback(({ vehicleId, tier }) => {
-    if (vehicleId) setDealsCategory(vehicleId);
-    if (tier) setDealsBudget(tier);
+  const handleDealsFilterChange = useCallback(({ budget }) => {
+    setDealsBudget(budget ?? null);
   }, []);
   const handleDealsCount = useCallback((n) => setDealsCount(n), []);
   return (
@@ -94,7 +92,6 @@ const Homepage1 = ()=> {
           countOverride={dealsCount}
         />
         <FrameComponent21
-          category={dealsCategory}
           budget={dealsBudget}
           onCount={handleDealsCount}
         />

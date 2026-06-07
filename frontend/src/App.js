@@ -73,6 +73,7 @@ import SystemPage from './pages/admin/SystemPage';
 import AdminInfoPage from './pages/admin/AdminInfoPage';
 import RingostatAdminPage from './pages/admin/RingostatAdminPage'; // FROZEN — UI-скрыт, оставлен в коде
 import NotificationsHubPage from './pages/admin/NotificationsHubPage';
+import WishlistDealsAdminPage from './pages/admin/WishlistDealsAdminPage';
 
 // Cabinet — оставляем только фавориты, сравнение, расшаренное, профиль, уведомления, dashboard
 import {
@@ -321,6 +322,9 @@ function App() {
 
                         {/* Calculator */}
                         <Route path="calculator" element={<CalculatorAdmin />} />
+
+                        {/* Wishlist Deals — «Подборка недели» (главная страница сайта) */}
+                        <Route path="wishlist-deals" element={<WishlistDealsAdminPage />} />
 
                         {/* VIN parsers (оставлены) */}
                         <Route path="proxy-settings" element={<ProxySettings />} />

@@ -69,7 +69,7 @@ function wishlistToCard(item) {
   };
 }
 
-const FrameComponent21 = ({ className = "", category, budget, onCount }) => {
+const FrameComponent21 = ({ className = "", budget, onCount }) => {
   const { lang } = useLang();
   const isRu = lang === "ru";
 
@@ -79,12 +79,12 @@ const FrameComponent21 = ({ className = "", category, budget, onCount }) => {
   const [cmpCount, setCmpCount] = useState(0);
 
   // Pull current-week approved curated cards filtered by the selected
-  // category + budget (or all if filters not supplied).
+  // budget tier (or all if no budget supplied). Category filter was
+  // removed — the homepage block is now BUDGET-only per product spec.
   const dealsQ = useQuery({
-    queryKey: ["public/wishlist-deals", { category, budget }],
+    queryKey: ["public/wishlist-deals", { budget }],
     queryFn: async ({ signal }) => {
-      const params = { week: "current", limit: 60 };
-      if (category) params.category = category;
+      const params = { week: "current", limit: 30 };
       if (budget) params.budget = budget;
       const { data } = await axios.get(`${API}/api/public/wishlist-deals`, {
         params, signal, timeout: 15000,
@@ -185,13 +185,11 @@ const FrameComponent21 = ({ className = "", category, budget, onCount }) => {
   const isEmpty = !isInitialLoading && items.length === 0;
 
   // Compose the catalog query string so "More vehicles +" preserves the
-  // user's current filter selection when jumping to the full catalog.
-  // CatalogPage parses `vehicle_type`, `price_min`, `price_max` from the
-  // URL on mount (see DEFAULT_FILTERS in CatalogPage.jsx), so we map the
-  // wishlist filter shape into the catalogue's URL contract.
+  // user's current budget selection when jumping to the full catalog.
+  // CatalogPage parses `price_min`, `price_max` from the URL on mount,
+  // so we map the wishlist filter shape into the catalogue's URL contract.
   const catalogHref = useMemo(() => {
     const qs = new URLSearchParams();
-    if (category) qs.set("vehicle_type", category);
     if (budget) {
       const m = /^(\d+)\s*-\s*(\d+)K$/i.exec(String(budget));
       if (m) {
@@ -201,7 +199,7 @@ const FrameComponent21 = ({ className = "", category, budget, onCount }) => {
     }
     const tail = qs.toString();
     return tail ? `/catalog?${tail}` : "/catalog";
-  }, [category, budget]);
+  }, [budget]);
 
   return (
     <div ref={sectionRef} className={[styles.cardsBlockWrapper, className, inView ? "is-visible" : ""].join(" ")}>
@@ -265,8 +263,8 @@ const FrameComponent21 = ({ className = "", category, budget, onCount }) => {
             </div>
             <div style={{ fontSize: 14, opacity: 0.85, color: "var(--text-secondary, #51606D)", marginBottom: 18, maxWidth: 520, margin: "0 auto 18px" }}>
               {isRu
-                ? "Выберите другой бюджет или категорию или просмотрите весь каталог."
-                : "Pick another category or budget — or browse the full catalog below."}
+                ? "Выберите другой бюджет или просмотрите весь каталог."
+                : "Pick another budget — or browse the full catalog below."}
             </div>
           </div>
         )}

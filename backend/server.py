@@ -4314,16 +4314,13 @@ except Exception as _e:
 # require_manager_or_admin, so managers/team_leads still have read access.
 
 try:
-    raise ImportError("[cleanup] wishlist_deals manager/team_lead disabled — only public path kept")
     from app.routers import wishlist_deals as _wishlist_deals_mod
     fastapi_app.include_router(_wishlist_deals_mod.public_router)
-    fastapi_app.include_router(_wishlist_deals_mod.manager_router)
-    fastapi_app.include_router(_wishlist_deals_mod.team_lead_router)
+    fastapi_app.include_router(_wishlist_deals_mod.admin_router)
     logger.info(
-        "[wishlist_deals] routers mounted: public=%d, manager=%d, team_lead=%d",
+        "[wishlist_deals] routers mounted: public=%d, admin=%d",
         sum(1 for _ in _wishlist_deals_mod.public_router.routes),
-        sum(1 for _ in _wishlist_deals_mod.manager_router.routes),
-        sum(1 for _ in _wishlist_deals_mod.team_lead_router.routes),
+        sum(1 for _ in _wishlist_deals_mod.admin_router.routes),
     )
 except Exception as _e:
     logger.exception("[wishlist_deals] failed to mount routers: %s", _e)
