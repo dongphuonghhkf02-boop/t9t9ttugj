@@ -30,7 +30,12 @@ import {
   ArrowsClockwise,
   Note,
   Sparkle,
+  DotsSixVertical,
+  Crown,
+  ArrowUp,
+  ArrowDown,
 } from '@phosphor-icons/react';
+import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 
 const API = process.env.REACT_APP_BACKEND_URL || '';
 
@@ -469,14 +474,20 @@ function EditModal({ item, onClose, onSaved }) {
 }
 
 /* ───────────────────────────────────────────────────────── DealCard */
-function DealCard({ item, onDelete, onEdit }) {
+const PUBLIC_TOP_N = 9;
+
+function DealCard({ item, onDelete, onEdit, dragHandleProps, isDragging, position, isTop }) {
   const s = item.snapshot || {};
   const title = s.title || `${s.year || ''} ${s.make || ''} ${s.model || ''}`.trim() || item.vin;
   const status = STATUS_LABELS[item.status] || STATUS_LABELS.pending;
   const budgetLabel = BUDGETS.find((b) => b.value === item.budget)?.label || item.budget;
+  const priceLabel = formatPrice(s.current_bid);
 
   return (
-    <div className="group bg-white border border-zinc-200 rounded-2xl overflow-hidden shadow-sm hover:shadow-md hover:border-amber-300 transition-all">
+    <div className={`group bg-white border rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all
+      ${isDragging ? 'shadow-2xl ring-2 ring-amber-400 scale-[1.02]' : ''}
+      ${isTop ? 'border-amber-300' : 'border-zinc-200 hover:border-amber-300'}
+    `}>
       <div className="relative aspect-[16/10] bg-zinc-100">
         {s.image ? (
           <img src={s.image} alt={title} className="w-full h-full object-cover" loading="lazy" />
@@ -485,7 +496,19 @@ function DealCard({ item, onDelete, onEdit }) {
             <Car size={48} />
           </div>
         )}
-        <div className="absolute top-3 left-3 flex gap-1.5 flex-wrap">
+
+        {/* Position badge */}
+        {position && (
+          <div className={`absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold
+            ${isTop
+              ? 'bg-amber-500 text-white shadow-md'
+              : 'bg-zinc-900/85 text-white'}`}>
+            {isTop && <Crown size={12} weight="fill" />}#{position}
+          </div>
+        )}
+
+        {/* Status + budget pills top-right */}
+        <div className="absolute top-3 right-3 flex gap-1.5 flex-wrap justify-end">
           <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold bg-${status.color}-100 text-${status.color}-800 border border-${status.color}-200`}>
             {status.label}
           </span>
@@ -493,6 +516,18 @@ function DealCard({ item, onDelete, onEdit }) {
             {budgetLabel}
           </span>
         </div>
+
+        {/* Drag handle */}
+        {dragHandleProps && (
+          <div
+            {...dragHandleProps}
+            className="absolute bottom-3 left-3 w-9 h-9 rounded-full bg-white/95 shadow-md flex items-center justify-center cursor-grab active:cursor-grabbing text-zinc-700 hover:text-amber-600 transition"
+            title="Перетащите, чтобы изменить порядок"
+            aria-label="Drag to reorder"
+          >
+            <DotsSixVertical size={18} weight="bold" />
+          </div>
+        )}
       </div>
       <div className="p-4">
         <div className="text-[15px] font-bold text-zinc-900 line-clamp-1">{title}</div>
@@ -501,7 +536,7 @@ function DealCard({ item, onDelete, onEdit }) {
         <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
           <div className="bg-zinc-50 rounded-lg px-2.5 py-1.5">
             <div className="text-zinc-500">Цена</div>
-            <div className="font-semibold text-zinc-900">{formatPrice(s.current_bid)}</div>
+            <div className="font-semibold text-zinc-900">{priceLabel}</div>
           </div>
           <div className="bg-zinc-50 rounded-lg px-2.5 py-1.5">
             <div className="text-zinc-500">Пробег</div>
@@ -551,6 +586,9 @@ export default function WishlistDealsAdminPage() {
   const [filterStatus, setFilterStatus] = useState('all'); // all | approved | pending | rejected
   const [filterBudget, setFilterBudget] = useState('all'); // all | 10-15K | 15-25K | 30-50K
   const [editing, setEditing] = useState(null);
+  // Local override of order while user is dragging. Empty array means "use server order".
+  const [orderOverride, setOrderOverride] = useState([]); // list of ids
+  const [savingOrder, setSavingOrder] = useState(false);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -565,6 +603,8 @@ export default function WishlistDealsAdminPage() {
         counts: resp?.counts || {},
         total: resp?.total || 0,
       });
+      // Drop any local reorder buffer when fresh data lands.
+      setOrderOverride([]);
     } catch (e) {
       const detail = e?.response?.data?.detail || e?.message || 'Не удалось загрузить подборку';
       toast.error(detail);
@@ -588,12 +628,53 @@ export default function WishlistDealsAdminPage() {
   };
 
   const filtered = useMemo(() => {
-    return (data.data || []).filter((it) => {
+    let list = (data.data || []).filter((it) => {
       if (filterStatus !== 'all' && it.status !== filterStatus) return false;
       if (filterBudget !== 'all' && it.budget !== filterBudget) return false;
       return true;
     });
-  }, [data.data, filterStatus, filterBudget]);
+    // If user has reordered locally (and no filters narrowed it), use that order.
+    if (orderOverride.length === list.length && orderOverride.length > 0) {
+      const m = new Map(list.map((x) => [x.id, x]));
+      list = orderOverride.map((id) => m.get(id)).filter(Boolean);
+    }
+    return list;
+  }, [data.data, filterStatus, filterBudget, orderOverride]);
+
+  // Reorder is only meaningful when the list is the full week's curation
+  // (no narrowing filter), because the public site uses position 1..N from the
+  // unfiltered list. Otherwise we lock the drag handles to avoid surprises.
+  const canReorder = filterStatus === 'all' && filterBudget === 'all';
+  const reorderDirty = orderOverride.length > 0;
+
+  const onDragEnd = useCallback((result) => {
+    if (!result?.destination) return;
+    const srcIdx = result.source.index;
+    const dstIdx = result.destination.index;
+    if (srcIdx === dstIdx) return;
+    const current = filtered.map((it) => it.id);
+    const [moved] = current.splice(srcIdx, 1);
+    current.splice(dstIdx, 0, moved);
+    setOrderOverride(current);
+  }, [filtered]);
+
+  const saveReorder = useCallback(async () => {
+    if (orderOverride.length === 0) return;
+    setSavingOrder(true);
+    try {
+      await axios.post(`${API}/api/admin/wishlist-deals/reorder`,
+        { order: orderOverride },
+        { headers: { ...authHeader(), 'Content-Type': 'application/json' } }
+      );
+      toast.success('Порядок сохранён. Первые 9 теперь отображаются на главной.');
+      setOrderOverride([]);
+      reload();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || 'Не удалось сохранить порядок');
+    } finally {
+      setSavingOrder(false);
+    }
+  }, [orderOverride, reload]);
 
   const totalApproved = useMemo(
     () => (data.data || []).filter((x) => x.status === 'approved').length,
@@ -758,16 +839,72 @@ export default function WishlistDealsAdminPage() {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {filtered.map((item) => (
-            <DealCard
-              key={item.id}
-              item={item}
-              onDelete={handleDelete}
-              onEdit={(it) => setEditing(it)}
-            />
-          ))}
-        </div>
+        <>
+          {/* Reorder hint banner — only when filters are NOT applied, so positions are meaningful */}
+          {canReorder && (
+            <div className="mb-4 rounded-xl bg-gradient-to-r from-amber-50 to-amber-100/60 border border-amber-200 px-4 py-3 flex items-start gap-3">
+              <Crown size={18} weight="fill" className="text-amber-500 mt-0.5 flex-shrink-0" />
+              <div className="text-sm text-amber-900 flex-1">
+                <span className="font-semibold">ТОП-{PUBLIC_TOP_N} на главной:</span>{' '}
+                Перетащите карточки за <DotsSixVertical size={14} weight="bold" className="inline -mt-0.5" /> чтобы изменить порядок. Первые {PUBLIC_TOP_N} карточек отображаются на главной странице сайта по умолчанию.
+              </div>
+              {reorderDirty && (
+                <button
+                  type="button"
+                  onClick={saveReorder}
+                  disabled={savingOrder}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:bg-zinc-300 text-white text-sm font-semibold shadow-sm transition"
+                >
+                  {savingOrder ? <ArrowsClockwise size={14} className="animate-spin" /> : <CheckCircle size={14} weight="bold" />}
+                  Сохранить порядок
+                </button>
+              )}
+            </div>
+          )}
+          <DragDropContext onDragEnd={onDragEnd}>
+            <Droppable droppableId="wishlist" direction="horizontal">
+              {(provided) => (
+                <div
+                  ref={provided.innerRef}
+                  {...provided.droppableProps}
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
+                >
+                  {filtered.map((item, idx) => {
+                    const position = idx + 1;
+                    const isTop = canReorder && position <= PUBLIC_TOP_N;
+                    return (
+                      <Draggable
+                        key={item.id}
+                        draggableId={item.id}
+                        index={idx}
+                        isDragDisabled={!canReorder}
+                      >
+                        {(prov, snap) => (
+                          <div
+                            ref={prov.innerRef}
+                            {...prov.draggableProps}
+                            style={{ ...prov.draggableProps.style }}
+                          >
+                            <DealCard
+                              item={item}
+                              onDelete={handleDelete}
+                              onEdit={(it) => setEditing(it)}
+                              dragHandleProps={canReorder ? prov.dragHandleProps : null}
+                              isDragging={snap.isDragging}
+                              position={canReorder ? position : null}
+                              isTop={isTop}
+                            />
+                          </div>
+                        )}
+                      </Draggable>
+                    );
+                  })}
+                  {provided.placeholder}
+                </div>
+              )}
+            </Droppable>
+          </DragDropContext>
+        </>
       )}
 
       {editing && (

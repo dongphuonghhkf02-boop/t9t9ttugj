@@ -206,7 +206,12 @@ async def public_list(
     week: Optional[str] = Query("current"),
     limit: int = Query(60, ge=1, le=200),
 ):
-    """Approved wishlist items for the requested week — homepage block."""
+    """Approved wishlist items for the requested week — homepage block.
+
+    Ordering: explicit `display_order` (admin-set) ASC, then most recently
+    added first. The admin "Подборка недели" UI lets the operator reorder
+    the cards so that a hand-picked TOP-N appears first on the homepage.
+    """
     db = _db()
     week_start = _resolve_week(week)
     q: Dict[str, Any] = {"status": "approved", "week_start": week_start}
@@ -215,7 +220,11 @@ async def public_list(
     if budget and budget in VALID_BUDGETS:
         q["budget"] = budget
     try:
-        cursor = db.wishlist_deals.find(q).sort("created_at", -1).limit(limit)
+        cursor = (
+            db.wishlist_deals.find(q)
+            .sort([("display_order", 1), ("created_at", -1)])
+            .limit(limit)
+        )
         items = [_strip(d) async for d in cursor]
         return {
             "success": True,
@@ -353,6 +362,17 @@ async def manager_create(
     # shows on the public homepage block immediately. Regular managers
     # still go through the pending queue.
     auto_approve = _is_admin_like(user)
+    # Compute next display_order so new cards land at the end of the
+    # week's ranking by default. Admin can re-order via PATCH/reorder.
+    try:
+        last = await db.wishlist_deals.find_one(
+            {"week_start": week_start},
+            sort=[("display_order", -1)],
+            projection={"display_order": 1},
+        )
+        next_order = int((last or {}).get("display_order") or 0) + 10
+    except Exception:
+        next_order = 1000
     doc = {
         "id": str(uuid.uuid4()),
         "vin": vin,
@@ -368,6 +388,7 @@ async def manager_create(
         "approved_at": now if auto_approve else None,
         "reject_reason": None,
         "note": note,
+        "display_order": next_order,
         "snapshot": snapshot,
     }
     try:
@@ -571,7 +592,11 @@ async def admin_list(
     if budget and budget in VALID_BUDGETS:
         q["budget"] = budget
     try:
-        cursor = db.wishlist_deals.find(q).sort("created_at", -1).limit(limit)
+        cursor = (
+            db.wishlist_deals.find(q)
+            .sort([("display_order", 1), ("created_at", -1)])
+            .limit(limit)
+        )
         items = [_strip(d) async for d in cursor]
         # Counts per budget tier for the current week (status=approved) so
         # the admin UI can show "10–15K: 7 / 15–25K: 6 / 30–50K: 5".
@@ -622,13 +647,43 @@ async def admin_delete(
     return {"deleted": True, "id": item_id}
 
 
+@admin_router.post("/reorder")
+async def admin_reorder(
+    payload: Dict[str, Any] = Body(...),
+    user: dict = Depends(require_admin),
+):
+    """Bulk-update `display_order` for the weekly curation. Body shape:
+        { "order": ["<id1>", "<id2>", ...] }
+    The first id becomes order 10, the next 20, etc. This drives both
+    /api/admin/wishlist-deals and /api/public/wishlist-deals so the admin
+    can pick the TOP-9 that appears on the homepage.
+    """
+    db = _db()
+    order = payload.get("order") or []
+    if not isinstance(order, list) or not order:
+        raise HTTPException(status_code=400, detail="order must be a non-empty list of ids")
+    updated = 0
+    for i, item_id in enumerate(order):
+        if not isinstance(item_id, str) or not item_id:
+            continue
+        try:
+            res = await db.wishlist_deals.update_one(
+                {"id": item_id},
+                {"$set": {"display_order": (i + 1) * 10}},
+            )
+            updated += int(res.modified_count or 0)
+        except Exception as e:
+            logger.warning(f"[wishlist_deals/reorder] {item_id}: {e}")
+    return {"updated": updated, "count": len(order)}
+
+
 @admin_router.patch("/{item_id}")
 async def admin_update(
     item_id: str,
     payload: Dict[str, Any] = Body(...),
     user: dict = Depends(require_admin),
 ):
-    """Update budget / note / status on an existing curation card."""
+    """Update budget / note / status / display_order on an existing card."""
     db = _db()
     update: Dict[str, Any] = {}
     if "budget" in payload:
@@ -638,6 +693,11 @@ async def admin_update(
         update["budget"] = b
     if "note" in payload:
         update["note"] = (payload.get("note") or "").strip() or None
+    if "display_order" in payload:
+        try:
+            update["display_order"] = int(payload.get("display_order"))
+        except Exception:
+            raise HTTPException(status_code=400, detail="display_order must be int")
     if "status" in payload:
         st = (payload.get("status") or "").strip()
         if st and st not in VALID_STATUSES:

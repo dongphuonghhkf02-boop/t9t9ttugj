@@ -1,26 +1,26 @@
 [
   {
-    "content": "Backend: make category optional, add admin auto-approve endpoints, mount routers",
+    "content": "Backend: add display_order field, reorder endpoint, sort by it for public+admin",
     "status": "completed"
   },
   {
-    "content": "Frontend public: remove category filter, redesign filter bar with budget chips + All",
+    "content": "Create new DealCard.jsx with redesigned look (no jumping, EUR, white clock, no BY/RU)",
     "status": "completed"
   },
   {
-    "content": "Frontend public: update FrameComponent21 to drop category prop & show up to 30 cards",
+    "content": "Fix translations: Много→Лот, Водить машину→Привод in Card1",
     "status": "completed"
   },
   {
-    "content": "Frontend admin: create WishlistDealsAdminPage (RU only) — VIN search, add, list, delete",
+    "content": "Show only 9 cards by default with «Больше машин» expand",
     "status": "completed"
   },
   {
-    "content": "Frontend admin: wire route in App.js and add sidebar item in Layout.js",
+    "content": "Admin: drag-and-drop reorder + Top-9 highlight + save button",
     "status": "completed"
   },
   {
-    "content": "Test end-to-end: public page renders, admin can add VIN, public reflects",
+    "content": "Test E2E: public site, admin reorder, save persists",
     "status": "completed"
   }
 ]

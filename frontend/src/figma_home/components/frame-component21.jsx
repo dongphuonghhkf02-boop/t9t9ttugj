@@ -1,45 +1,34 @@
 /**
- * FrameComponent21 — "Top vehicles deals of the week" curated wishlist.
+ * FrameComponent21 — "Лучшие предложения недели" curated grid.
  *
- * Re-engineered (May 2026): the block no longer paginates the FULL
- * `/api/public/vehicles` catalogue. Instead it surfaces a manager-
- * curated, team-lead-approved weekly wishlist read from
- * `/api/public/wishlist-deals?category=…&budget=…&week=current`.
- *
- * Props:
- *   - `category`   — one of motorbike|sedan|suv|pickup|van (from FrameComponent20)
- *   - `budget`     — one of 10-15K|15-25K|30-50K        (from FrameComponent20)
- *   - `onCount`    — optional callback fired with the live count so the
- *                    filter row's "proposals" counter can mirror it.
- *
- * "MORE VEHICLES +" no longer paginates within the section — it links to
- * the full /catalog page so users can browse beyond the curated set.
+ * Wave 2026-06 redesign:
+ *   • Uses the new `DealCard` (calm motion, EUR price, fixed "Лот",
+ *     no BY/RU teaser, white-on-amber clock chip).
+ *   • Renders the FIRST 9 cards by default. The admin-set
+ *     `display_order` (see backend `wishlist_deals.py`) drives the
+ *     top-9 selection — operator picks the order in /admin/wishlist-deals.
+ *   • "Больше машин +" — expands the grid to show every curated card
+ *     for the active filter. Tapping again collapses back to 9.
+ *   • REMOVED the legacy tilt-parallax mouse-move effect (root cause
+ *     of the "twitching" yellow icons reported on the old Card1).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
 import { Link } from "react-router-dom";
-import Card1 from "./card1";
+import DealCard from "./DealCard";
 import { userEngagementApi } from "../../lib/api";
-import { useTiltParallax } from "../../components/useTiltParallax";
 import useInView from "../../components/useInView";
 import { useLang } from "../../i18n";
 import styles from "./frame-component21.module.css";
 
 const API = process.env.REACT_APP_BACKEND_URL || "";
 
-const PLACEHOLDER_IMGS = [
-  "/figma/image-15@2x.webp",
-  "/figma/image-151@2x.webp",
-  "/figma/image-152@2x.webp",
-  "/figma/image-153@2x.webp",
-  "/figma/image-154@2x.webp",
-  "/figma/image-155@2x.webp",
-];
+const DEFAULT_VISIBLE = 9;
 
 /**
- * Adapt a wishlist row (with cached `snapshot`) into the shape Card1
- * expects. Card1 reads top-level fields like vin/title/year/make/model
+ * Adapt a wishlist row (with cached `snapshot`) into the shape DealCard
+ * expects. DealCard reads top-level fields like vin/title/year/make/model
  * /current_bid/images so we flatten the snapshot up to the root.
  */
 function wishlistToCard(item) {
@@ -59,7 +48,6 @@ function wishlistToCard(item) {
     auction_name: s.auction_name,
     sale_date: s.sale_date,
     lot_number: s.lot_number,
-    // pass-through so the card knows this is a curated deal
     wishlist: {
       category: item.category,
       budget: item.budget,
@@ -73,14 +61,17 @@ const FrameComponent21 = ({ className = "", budget, onCount }) => {
   const { lang } = useLang();
   const isRu = lang === "ru";
 
-  // Selection sets propagated to Card1
+  // Engagement state (favorites + compare)
   const [favSet, setFavSet] = useState(new Set());
   const [cmpSet, setCmpSet] = useState(new Set());
   const [cmpCount, setCmpCount] = useState(0);
 
-  // Pull current-week approved curated cards filtered by the selected
-  // budget tier (or all if no budget supplied). Category filter was
-  // removed — the homepage block is now BUDGET-only per product spec.
+  // Show only DEFAULT_VISIBLE cards by default; user can expand.
+  const [showAll, setShowAll] = useState(false);
+
+  // Reset to 9 visible whenever the budget filter changes.
+  useEffect(() => { setShowAll(false); }, [budget]);
+
   const dealsQ = useQuery({
     queryKey: ["public/wishlist-deals", { budget }],
     queryFn: async ({ signal }) => {
@@ -97,23 +88,22 @@ const FrameComponent21 = ({ className = "", budget, onCount }) => {
   });
 
   const items = dealsQ.data?.items || [];
-  const loadingMore = dealsQ.isFetching;
   const total = items.length;
+  const visibleItems = showAll ? items : items.slice(0, DEFAULT_VISIBLE);
+  const hasMore = total > DEFAULT_VISIBLE;
 
-  // Tell the parent (FrameComponent20) the live count so its
-  // "PROPOSALS - n" counter matches what's actually rendered.
   useEffect(() => {
     if (typeof onCount === "function") onCount(total);
   }, [total, onCount]);
 
-  /* ── Load favorites + compare once (silent on guest) ─────────────── */
+  /* ── Engagement bootstrap ─────────────────────────────────────── */
   const loadEngagement = useCallback(async () => {
     try {
       const favs = await userEngagementApi.favorites.getMine();
       if (Array.isArray(favs)) {
         setFavSet(new Set(favs.map((f) => (f.vin || f.vehicleId || "").toUpperCase()).filter(Boolean)));
       }
-    } catch {/* unauth or API down → leave empty */}
+    } catch {/* unauth or API down */}
     try {
       const cmp = await userEngagementApi.compare.getMine();
       const list = Array.isArray(cmp) ? cmp : (cmp?.items || []);
@@ -125,7 +115,6 @@ const FrameComponent21 = ({ className = "", budget, onCount }) => {
 
   useEffect(() => { loadEngagement(); }, [loadEngagement]);
 
-  /* ── Optimistic toggles propagated from Card1 ─────────────────────── */
   const handleToggleFavorite = useCallback((vin, next) => {
     if (!vin) return;
     const v = vin.toUpperCase();
@@ -147,47 +136,14 @@ const FrameComponent21 = ({ className = "", budget, onCount }) => {
     setCmpCount((c) => Math.max(0, c + (next ? 1 : -1)));
   }, []);
 
-  /* ── Build rows ───────────────────────────────────────────────────── */
-  const live = items.length > 0 ? items : null;
-  // Show placeholder skeletons ONLY while a request is in flight.
-  // Once the request settles and there are 0 curated picks for the
-  // selected (category, budget) combo, we hide the placeholders and
-  // render the empty-state block instead.
+  /* ── Loading / empty states ───────────────────────────────────── */
   const isInitialLoading = dealsQ.isLoading || (dealsQ.isFetching && !dealsQ.data);
-  const showPlaceholders = !live && isInitialLoading;
-  const visibleCount = live ? live.length : (showPlaceholders ? 6 : 0);
-  const rows = useMemo(() => {
-    const out = [];
-    if (live) {
-      for (let i = 0; i < live.length; i += 3) out.push(live.slice(i, i + 3));
-    } else if (showPlaceholders) {
-      out.push([0, 1, 2]);
-      out.push([3, 4, 5]);
-    }
-    return out;
-  }, [live, showPlaceholders]);
-
-  // Reusable DM Auto tilt-parallax for the car cards.
-  const blockRef = useRef(null);
-  useTiltParallax(blockRef, {
-    cardsSelector: `:scope .${styles.carBlock}`,
-    skipEntry: true,
-    deps: [live],
-  });
-
-  // Viewport observer for the section.
-  const [sectionRef, inView] = useInView();
-  const prevCountRef = useRef(6);
-  const prevCount = prevCountRef.current;
-  prevCountRef.current = visibleCount;
-
-  // Empty state when filter combo has no curated cards yet.
+  const showPlaceholders = items.length === 0 && isInitialLoading;
+  const placeholderCount = Math.min(DEFAULT_VISIBLE, 9);
   const isEmpty = !isInitialLoading && items.length === 0;
 
-  // Compose the catalog query string so "More vehicles +" preserves the
-  // user's current budget selection when jumping to the full catalog.
-  // CatalogPage parses `price_min`, `price_max` from the URL on mount,
-  // so we map the wishlist filter shape into the catalogue's URL contract.
+  /* "More vehicles +" target catalog URL — preserves the active
+   * budget so users land on a pre-filtered view if they jump out. */
   const catalogHref = useMemo(() => {
     const qs = new URLSearchParams();
     if (budget) {
@@ -201,99 +157,75 @@ const FrameComponent21 = ({ className = "", budget, onCount }) => {
     return tail ? `/catalog?${tail}` : "/catalog";
   }, [budget]);
 
+  const [sectionRef, inView] = useInView();
+
   return (
-    <div ref={sectionRef} className={[styles.cardsBlockWrapper, className, inView ? "is-visible" : ""].join(" ")}>
-      <div ref={blockRef} className={`${styles.cardsBlock} tilt-scope`}>
-        {rows.map((row, ri) => (
-          <div className={styles.cardsParent} key={`row-${ri}`}>
-            {row.map((cell, ci) => {
-              const cardIdx = ri * 3 + ci;
-              const isFresh = cardIdx >= prevCount;
-              const delayIdx = isFresh ? (cardIdx - prevCount) : (cardIdx % 6);
-              const animStyle = { animationDelay: `${delayIdx * 140}ms` };
-              if (live) {
-                const v = cell;
-                return (
-                  <section
-                    className={`${styles.carBlock} reveal reveal--fade-up`}
-                    style={animStyle}
-                    key={v.vin || v.id || `${ri}-${ci}`}
-                    data-testid={`top-deals-card-${v.vin || v.id}`}
-                  >
-                    <Card1
-                      data={v}
-                      favoriteSet={favSet}
-                      compareSet={cmpSet}
-                      compareCount={cmpCount}
-                      onToggleFavoriteLocal={handleToggleFavorite}
-                      onToggleCompareLocal={handleToggleCompare}
-                    />
-                  </section>
-                );
-              }
-              const idx = typeof cell === "number" ? cell : cardIdx;
-              return (
-                <section
-                  className={`${styles.carBlock} reveal reveal--fade-up`}
-                  style={animStyle}
-                  key={`ph-${idx}`}
-                >
-                  <Card1 image15={PLACEHOLDER_IMGS[idx % PLACEHOLDER_IMGS.length]} />
-                </section>
-              );
-            })}
-          </div>
+    <div
+      ref={sectionRef}
+      className={[styles.cardsBlockWrapper, className, inView ? "is-visible" : ""].join(" ")}
+    >
+      <div className={styles.cardsGrid}>
+        {showPlaceholders && Array.from({ length: placeholderCount }).map((_, i) => (
+          <div key={`ph-${i}`} className={styles.placeholderCard} aria-hidden="true" />
         ))}
 
-        {/* Empty state when no curated cards match the current filters */}
-        {isEmpty && (
+        {!showPlaceholders && visibleItems.map((v, i) => (
           <div
-            data-testid="top-deals-empty"
-            style={{
-              padding: "40px 24px",
-              textAlign: "center",
-              color: "var(--text-primary, #17202A)",
-              fontFamily: "var(--font-mazzard)",
-            }}
+            key={v.vin || v.id || `card-${i}`}
+            className={`${styles.cardCell} reveal reveal--fade-up`}
+            style={{ animationDelay: `${(i % 9) * 60}ms` }}
           >
-            <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>
-              {isRu
-                ? "На этой неделе пока нет предложений"
-                : "No curated picks for this combo yet"}
-            </div>
-            <div style={{ fontSize: 14, opacity: 0.85, color: "var(--text-secondary, #51606D)", marginBottom: 18, maxWidth: 520, margin: "0 auto 18px" }}>
-              {isRu
-                ? "Выберите другой бюджет или просмотрите весь каталог."
-                : "Pick another budget — or browse the full catalog below."}
-            </div>
+            <DealCard
+              data={v}
+              favoriteSet={favSet}
+              compareSet={cmpSet}
+              compareCount={cmpCount}
+              onToggleFavoriteLocal={handleToggleFavorite}
+              onToggleCompareLocal={handleToggleCompare}
+            />
           </div>
-        )}
+        ))}
+      </div>
 
-        {/* "MORE WISH LIST" → jumps to the full catalog (preserves filters as query params). */}
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "32px 0 0", gap: 6 }}>
-          <Link
-            to={catalogHref}
-            data-testid="top-deals-more-link"
-            style={{
-              background: "transparent", border: 0, color: "#162E51",
-              fontFamily: "var(--font-mazzard)", fontSize: 18, fontWeight: 500,
-              letterSpacing: "0.06em", textTransform: "uppercase",
-              textDecoration: "underline", cursor: loadingMore ? "wait" : "pointer", padding: "8px 12px",
-              opacity: loadingMore ? 0.5 : 1,
-            }}
-          >
-            {loadingMore
-              ? (isRu ? "загрузка..." : "loading…")
-              : (isRu ? "больше машин +" : "more vehicles +")}
-          </Link>
-          {total > 0 && (
-            <div style={{ fontSize: 12, color: "var(--text-muted, #6E7C88)", letterSpacing: "0.04em" }}>
-              {isRu
-                ? `${total} подборок на этой неделе`
-                : `${total} curated pick${total === 1 ? "" : "s"} this week`}
-            </div>
-          )}
+      {isEmpty && (
+        <div data-testid="top-deals-empty" className={styles.emptyState}>
+          <div className={styles.emptyTitle}>
+            {isRu ? "На этой неделе пока нет предложений" : "No curated picks for this combo yet"}
+          </div>
+          <div className={styles.emptyDesc}>
+            {isRu
+              ? "Выберите другой бюджет или просмотрите весь каталог."
+              : "Pick another budget — or browse the full catalog below."}
+          </div>
         </div>
+      )}
+
+      <div className={styles.moreRow}>
+        {hasMore && !showAll && (
+          <button
+            type="button"
+            className={styles.moreBtn}
+            onClick={() => setShowAll(true)}
+            data-testid="top-deals-show-more"
+          >
+            {isRu ? `Больше машин (+${total - DEFAULT_VISIBLE})` : `More vehicles (+${total - DEFAULT_VISIBLE})`}
+          </button>
+        )}
+        {showAll && hasMore && (
+          <button
+            type="button"
+            className={styles.moreBtnGhost}
+            onClick={() => setShowAll(false)}
+            data-testid="top-deals-show-less"
+          >
+            {isRu ? "Свернуть" : "Show less"}
+          </button>
+        )}
+        {total > 0 && (
+          <Link to={catalogHref} className={styles.catalogLink} data-testid="top-deals-catalog-link">
+            {isRu ? "Перейти в каталог →" : "Open full catalog →"}
+          </Link>
+        )}
       </div>
     </div>
   );

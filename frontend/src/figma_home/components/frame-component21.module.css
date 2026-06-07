@@ -1,51 +1,131 @@
 /* ───────────────────────────────────────────────────────────────
-   FrameComponent21 — "Top deals" cards grid.
-   Always 3 columns at 1920px (the FigmaScaler handles smaller
-   viewports by uniformly down-scaling), gracefully degrades to 2
-   then 1 column when rendered natively below 1100 / 700.
+   FrameComponent21 — "Лучшие предложения недели" cards grid.
+   3 columns at ≥1100px, 2 at ≥700px, single column below.
    ─────────────────────────────────────────────────────────── */
 
 .cardsBlockWrapper {
   align-self: stretch;
   display: flex;
-  align-items: flex-start;
-  max-width: 100%;
-  padding: 0 0 24px;
+  flex-direction: column;
+  gap: 32px;
+  width: 100%;
+  padding: 12px 0 0;
   box-sizing: border-box;
 }
-.cardsBlock {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 26px;
-}
-.cardsParent {
-  align-self: stretch;
+
+.cardsGrid {
   display: grid;
-  align-items: stretch;
   gap: 26px;
-  max-width: 100%;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.cards,
-.carBlock {
+
+.cardCell {
   display: flex;
   align-items: stretch;
   width: 100%;
-  max-width: 100%;
-  font-family: var(--font-mazzard);
 }
-.cards > *,
-.carBlock > * {
-  width: 100%;
+.cardCell > * { width: 100%; }
+
+.placeholderCard {
+  height: 460px;
+  background: linear-gradient(110deg, #ECE7DC 8%, #F4F0E5 18%, #ECE7DC 33%);
+  background-size: 200% 100%;
+  border-radius: 18px;
+  animation: cardShimmer 1.6s linear infinite;
 }
+@keyframes cardShimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Empty state */
+.emptyState {
+  padding: 48px 24px;
+  text-align: center;
+  color: #17202A;
+  font-family: var(--font-mazzard, "Mazzard", system-ui, sans-serif);
+}
+.emptyTitle {
+  font-size: 20px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.emptyDesc {
+  font-size: 14px;
+  color: #51606D;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+/* "More vehicles" row */
+.moreRow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0 8px;
+  font-family: var(--font-mazzard, "Mazzard", system-ui, sans-serif);
+}
+.moreBtn {
+  appearance: none;
+  border: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 28px;
+  background: #162E51;
+  color: #F5F0E8;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transition: background-color 180ms ease, transform 120ms ease;
+}
+.moreBtn:hover { background: #1d3c6b; }
+.moreBtn:active { transform: translateY(1px); }
+
+.moreBtnGhost {
+  appearance: none;
+  border: 1px solid rgba(22, 46, 81, 0.2);
+  background: transparent;
+  color: #162E51;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  padding: 12px 24px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+.moreBtnGhost:hover {
+  background: rgba(22, 46, 81, 0.06);
+  border-color: rgba(22, 46, 81, 0.35);
+}
+
+.catalogLink {
+  color: #162E51;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: rgba(22, 46, 81, 0.35);
+  transition: text-decoration-color 180ms ease, color 180ms ease;
+}
+.catalogLink:hover {
+  text-decoration-color: #feae00;
+  color: #1d3c6b;
+}
+
 @media screen and (max-width: 1100px) {
-  .cardsParent {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  .cardsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
 }
 @media screen and (max-width: 700px) {
-  .cardsParent {
-    grid-template-columns: 1fr;
-  }
+  .cardsGrid { grid-template-columns: 1fr; gap: 18px; }
+  .placeholderCard { height: 380px; }
 }
