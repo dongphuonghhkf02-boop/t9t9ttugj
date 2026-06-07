@@ -86,7 +86,7 @@ const Homepage1 = ()=> {
       <BrandLogos1 />
       <section className={styles.rectangleParent}>
         <div className={styles.frameChild} />
-        <VehicleDeals1 />
+        <VehicleDeals1 count={dealsCount} topN={9} />
         <FrameComponent20
           onChange={handleDealsFilterChange}
           countOverride={dealsCount}

@@ -1,13 +1,7 @@
 /* ──────────────────────────────────────────────────────────────
-   VehicleDeals1 — header of the "Top vehicles deals of the week".
-
-   Spec (from the Figma Dev-Mode inspector the user shared):
-     • Bracket "Vector" : 13 × 76 px,  stroke 3 px,  color #D8D0C6
-     • Title gap         : 28 px between the two H2 lines
-     • Title-→-tagline gap : ≈ 100 px (matches the Figma render)
-     • Tagline alignment : right edge of the inner content area
-       (flush with the right edge of the cards grid)
-   Typography: Mazzard H Bold (700) + Mazzard H Medium (500).
+   VehicleDeals1 — "Подборка недели" header (Wave 2026-06 redesign).
+   Editorial pattern: amber eyebrow dash + bicolor title + meta row.
+   Lives on the cream-coloured section background.
    ────────────────────────────────────────────────────────────── */
 
 .vehicleDeals {
@@ -15,133 +9,142 @@
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 100px;                /* generous breathing room between title and tagline */
-  font-family: var(--font-mazzard);
+  gap: 26px;
+  font-family: var(--font-mazzard, "Mazzard", "Mazzard H", system-ui, sans-serif);
+  padding: 24px 0 8px;
 }
 
-/* ── Title block (centered, full-width) ──────────────────────── */
-.titleBlock {
-  align-self: stretch;
+/* ── Eyebrow row (amber dash + uppercase kicker) ─────────────── */
+.eyebrowRow {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 28px;                 /* original Figma gap-28 between the two lines */
-  text-align: center;
+  justify-content: space-between;
 }
-.titleOrange,
-.titleWhite {
-  margin: 0;
-  font-weight: 700;          /* Mazzard H Bold */
-  font-size: clamp(40px, 4.4vw, 70px);
-  line-height: 1;
-  letter-spacing: -0.005em;
-  text-transform: uppercase;
-}
-.titleOrange { color: var(--color-orange-100); }
-.titleWhite  { color: #17202A; }
-
-/* ── Tagline wrap : right-align the bracket frame ────────────── */
-.taglineWrap {
-  align-self: stretch;
-  display: flex;
-  justify-content: flex-end;
-}
-.tagline {
+.eyebrow {
   display: inline-flex;
-  align-items: stretch;
-  gap: 70px;                                   /* Figma: 70 px inside brackets (matches Before/After) */
-  padding: 4px 0;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: #162E51;
 }
-
-/* ── Brackets (gray #D8D0C6, 3 px stroke, full tagline height) ── */
-.bracket,
-.bracketRight {
-  flex: 0 0 auto;
-  width: 13px;
-  height: auto;
-  align-self: stretch;
+.eyebrowDash {
+  width: 40px;
+  height: 2px;
+  background: #FEAE00;
   display: block;
 }
-.bracketRight {
-  transform: scaleX(-1);     /* mirror "[" into "]" */
-}
 
-/* ── Tagline text ───────────────────────────────────────────── */
-.taglineText {
-  margin: 0;
-  font-size: 24px;            /* original Figma --fs-24 */
-  /* All three lines render with the SAME weight (Bold) so the rotating
-     amber accent below never causes a width-jump as the active line
-     changes. */
-  font-weight: 700;
-  line-height: 1.0;
-  text-transform: uppercase;
-  color: #17202A;
-  letter-spacing: 0.01em;
+/* ── Title block ─────────────────────────────────────────────── */
+.titleBlock {
   display: flex;
   flex-direction: column;
-  align-items: center;          /* center each line so brackets look symmetric */
-  gap: 22px;                  /* visible spacing between the 3 lines */
-  justify-content: center;
-  text-align: center;
-  white-space: nowrap;
+  gap: 6px;
+  max-width: 1100px;
+}
+.titleLine {
+  margin: 0;
+  font-weight: 800;
+  font-size: clamp(36px, 4.4vw, 64px);
+  line-height: 1.02;
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+}
+.titleNavy { color: #162E51; }
+.titleAmber { color: #FEAE00; }
+
+.subline {
+  margin: 14px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #51606D;
+}
+.sublineRule {
+  display: inline-block;
+  width: 56px;
+  height: 1.5px;
+  background: rgba(22, 46, 81, 0.35);
 }
 
-/* Static colors — no animation. Line 1 yellow, lines 2 & 3 white. */
-.taglineLine {
-  color: #17202A;
-}
-.taglineLine1 { color: var(--color-orange-100); }
-.taglineLine2,
-.taglineLine3 { color: #17202A; }
-
-/* Legacy alias kept so any external consumer of `.taglineAmber` still
-   gets the brand color (the homepage no longer uses it). */
-.taglineAmber {
-  color: var(--color-orange-100);
-}
-
-/* ── Responsive ─────────────────────────────────────────────── */
-@media screen and (max-width: 1100px) {
-  .vehicleDeals { gap: 60px; }
-  .taglineWrap { justify-content: center; }
-}
-@media screen and (max-width: 925px) {
-  .titleBlock { gap: 18px; }
-  .titleOrange,
-  .titleWhite { font-size: 44px; }
-  .taglineText { font-size: 18px; gap: 14px; }
-}
-@media screen and (max-width: 600px) {
-  .vehicleDeals { gap: 40px; }
-  .titleBlock { gap: 14px; }
-  .titleOrange,
-  .titleWhite { font-size: 32px; }
-  .taglineText {
-    font-size: 14px;
-    gap: 10px;
-    white-space: normal;
-  }
-  .tagline { gap: 14px; }
+/* ── Meta row ────────────────────────────────────────────────── */
+.metaRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 28px;
+  margin-top: 8px;
+  padding: 14px 22px;
+  background: rgba(22, 46, 81, 0.04);
+  border: 1px solid rgba(22, 46, 81, 0.08);
+  border-radius: 14px;
+  align-self: flex-start;
+  font-family: inherit;
 }
 
-/* ────────── Bulgarian (BG) adaptive overrides ──────────
-   BG title "Топ автомобилни оферти" is wider than "Top vehicles deals".
-   Shrink font + tighten letter-spacing so it occupies the SAME visual width.
-*/
-:global(html[lang="ru"]) .titleOrange,
-:global(html[lang="ru"]) .titleWhite {
-  font-size: clamp(34px, 3.9vw, 60px);
+.metaItem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 80px;
+}
+
+.metaVal {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1;
+  color: #FEAE00;
   letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
 }
-:global(html[lang="ru"]) .taglineText {
-  letter-spacing: 0;
+.metaValSmall {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #162E51;
+  text-transform: uppercase;
 }
-@media screen and (max-width: 925px) {
-  :global(html[lang="ru"]) .titleOrange,
-  :global(html[lang="ru"]) .titleWhite { font-size: 38px; }
+.metaLabel {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #51606D;
 }
-@media screen and (max-width: 600px) {
-  :global(html[lang="ru"]) .titleOrange,
-  :global(html[lang="ru"]) .titleWhite { font-size: 28px; }
+
+.metaDivider {
+  width: 1px;
+  height: 32px;
+  background: rgba(22, 46, 81, 0.16);
+  display: block;
+}
+
+/* ── Responsive ──────────────────────────────────────────────── */
+@media screen and (max-width: 1100px) {
+  .vehicleDeals { gap: 20px; }
+}
+@media screen and (max-width: 700px) {
+  .vehicleDeals { padding: 12px 0 4px; gap: 16px; }
+  .titleLine { font-size: clamp(28px, 7vw, 42px); }
+  .subline { font-size: 11px; gap: 10px; }
+  .sublineRule { width: 32px; }
+  .metaRow { padding: 12px 14px; gap: 14px; }
+  .metaVal { font-size: 22px; }
+  .metaValSmall { font-size: 12px; }
+  .metaItem { min-width: 0; }
+  .metaDivider { height: 24px; }
+}
+
+/* Russian width parity */
+:global(html[lang="ru"]) .titleLine {
+  font-size: clamp(32px, 3.9vw, 56px);
+  letter-spacing: -0.015em;
+}
+@media screen and (max-width: 700px) {
+  :global(html[lang="ru"]) .titleLine { font-size: clamp(24px, 6.4vw, 36px); }
 }

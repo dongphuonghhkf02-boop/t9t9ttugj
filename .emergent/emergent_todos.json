@@ -1,26 +1,18 @@
 [
   {
-    "content": "Backend: add display_order field, reorder endpoint, sort by it for public+admin",
+    "content": "Redesign vehicle-deals1 header: drop brackets, use editorial pattern (eyebrow dash + bicolor title + meta row)",
     "status": "completed"
   },
   {
-    "content": "Create new DealCard.jsx with redesigned look (no jumping, EUR, white clock, no BY/RU)",
+    "content": "Move proposals counter into meta row (18 in selection / 9 in top / Every Monday)",
     "status": "completed"
   },
   {
-    "content": "Fix translations: Много→Лот, Водить машину→Привод in Card1",
+    "content": "Redesign FrameComponent20 filter row to match (eyebrow + navy/amber pill group)",
     "status": "completed"
   },
   {
-    "content": "Show only 9 cards by default with «Больше машин» expand",
-    "status": "completed"
-  },
-  {
-    "content": "Admin: drag-and-drop reorder + Top-9 highlight + save button",
-    "status": "completed"
-  },
-  {
-    "content": "Test E2E: public site, admin reorder, save persists",
+    "content": "Wire live count from grid into header",
     "status": "completed"
   }
 ]
